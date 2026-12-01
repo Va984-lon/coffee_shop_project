@@ -1,4 +1,5 @@
 from django.db import models
+from django.contrib.auth.models import User
 
 class Role(models.Model):
     name = models.CharField(max_length=50, verbose_name="Наименование")
@@ -8,6 +9,7 @@ class Role(models.Model):
         verbose_name_plural = "Роли"
 
 class Employee(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, null=True, blank=True, verbose_name="Аккаунт Django")
     role = models.ForeignKey(Role, on_delete=models.PROTECT, verbose_name="Роль")
     full_name = models.CharField(max_length=100, verbose_name="ФИО")
     login = models.CharField(max_length=50, unique=True, verbose_name="Логин")
@@ -17,11 +19,29 @@ class Employee(models.Model):
         verbose_name = "Сотрудник"
         verbose_name_plural = "Сотрудники"
 
+
 class Customer(models.Model):
+    GENDER_CHOICES = [
+        ('M', 'Мужской'),
+        ('F', 'Женский'),
+    ]
+
     full_name = models.CharField(max_length=100, verbose_name="ФИО", blank=True)
-    phone = models.CharField(max_length=20, unique=True, verbose_name="Телефон")
+    phone = models.CharField(max_length=20, unique=True, blank=True, null=True, verbose_name="Телефон")
+    email = models.EmailField(unique=True, blank=True, null=True, verbose_name="Email")
+    birth_date = models.DateField(blank=True, null=True, verbose_name="Дата рождения")
+    gender = models.CharField(max_length=1, choices=GENDER_CHOICES, blank=True, null=True, verbose_name="Пол")
+    card_number = models.CharField(max_length=20, unique=True, blank=True, null=True, verbose_name="Номер карты")
     bonus_points = models.IntegerField(default=0, verbose_name="Бонусные баллы")
-    def __str__(self): return self.phone
+    bonus_expiry_date = models.DateField(blank=True, null=True, verbose_name="Бонусы действуют до")
+
+    def __str__(self):
+        return self.phone if self.phone else (self.email if self.email else f"Клиент #{self.id}")
+
+    class Meta:
+        verbose_name = "Клиент"
+        verbose_name_plural = "Клиенты"
+
     class Meta:
         verbose_name = "Клиент"
         verbose_name_plural = "Клиенты"

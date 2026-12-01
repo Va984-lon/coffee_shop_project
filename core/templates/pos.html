@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <title>Касса Кофейни</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; display: flex; height: 100vh; }
+        body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+        .topbar { background: #333; color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .topbar a { color: #ffcccc; text-decoration: none; margin-left: 15px; font-weight: bold; }
+        .main-content { display: flex; flex: 1; overflow: hidden; }
         .menu { flex: 2; padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; align-content: start; overflow-y: auto; }
         .product { background: white; padding: 15px; border-radius: 8px; text-align: center; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: 0.2s; }
         .product:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
@@ -13,60 +16,226 @@
         .product p { color: #6F4E37; font-weight: bold; font-size: 20px; margin: 0; }
         .cart { flex: 1; background: white; border-left: 2px solid #ddd; padding: 20px; display: flex; flex-direction: column; }
         .cart-items { flex: 1; overflow-y: auto; }
-        .cart-item { display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding: 10px 0; }
+        .cart-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 10px 0; }
+        .cart-controls button { background: #6F4E37; color: white; border: none; padding: 2px 10px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .cart-controls span { margin: 0 10px; font-weight: bold; }
         .total { font-size: 24px; font-weight: bold; margin: 20px 0; text-align: right; }
         .btn-pay { background: #6F4E37; color: white; border: none; padding: 15px; font-size: 20px; cursor: pointer; border-radius: 8px; width: 100%; }
+        .btn-card { background: #4CAF50; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
     </style>
 </head>
 <body>
-    <div class="menu">
-        {% for product in products %}
-        <div class="product" onclick="addToCart({{ product.id }}, '{{ product.name }}', {{ product.price }})">
-            {% if product.image %}
-                <img src="{{ product.image.url }}" alt="{{ product.name }}">
-            {% else %}
-                <div style="height: 100px; background: #ddd; display: flex; align-items: center; justify-content: center;">Нет фото</div>
+    <div class="topbar">
+        <div>Вы вошли как: <b>{{ user.username }}</b> ({{ role_name }})</div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <button onclick="openCardModal()" class="btn-card">💳 Оформить карту</button>
+            {% if role_name == 'Администратор' %}
+                <a href="/admin/" target="_blank" style="color:#4CAF50;">⚙️ В админ-панель</a>
             {% endif %}
-            <h3>{{ product.name }}</h3>
-            <p>{{ product.price }} ₽</p>
+            <form action="{% url 'logout' %}" method="post" style="display:inline; margin: 0;">
+                {% csrf_token %}
+                <button type="submit" style="background:none;border:none;color:#ffcccc;font-weight:bold;cursor:pointer;font-size:16px;">Выйти</button>
+            </form>
         </div>
-        {% endfor %}
     </div>
 
-    <div class="cart">
-        <h2>Заказ</h2>
-        <div class="cart-items" id="cart-items"></div>
-        <div class="total" id="total">0 ₽</div>
-        <button class="btn-pay" onclick="checkout()">Оплатить</button>
+    <!-- Модалка карты -->
+    <div id="cardModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">
+        <div style="background:white; padding:30px; border-radius:10px; width:400px;">
+            <h2 style="margin-top:0; color:#6F4E37;">💳 Выдать скидочную карту</h2>
+
+            <input id="newCustName" type="text" placeholder="ФИО (например: Иванов Петя, папа Иван)" style="width:100%; padding:10px; margin:5px 0; border:1px solid #ccc; border-radius:5px; box-sizing:border-box;">
+            <input id="newCustPhone" type="tel" placeholder="Телефон (необязательно)" style="width:100%; padding:10px; margin:5px 0; border:1px solid #ccc; border-radius:5px; box-sizing:border-box;">
+            <input id="newCustEmail" type="email" placeholder="Email (для уведомлений)" style="width:100%; padding:10px; margin:5px 0; border:1px solid #ccc; border-radius:5px; box-sizing:border-box;">
+
+            <div style="display:flex; gap:10px; margin:5px 0;">
+                <input id="newCustBirthDate" type="date" title="Дата рождения" style="flex:1; padding:10px; border:1px solid #ccc; border-radius:5px; box-sizing:border-box;">
+                <select id="newCustGender" style="flex:1; padding:10px; border:1px solid #ccc; border-radius:5px; box-sizing:border-box;">
+                    <option value="">Пол</option>
+                    <option value="M">Мужской</option>
+                    <option value="F">Женский</option>
+                </select>
+            </div>
+
+            <button onclick="registerCard()" style="width:100%; padding:12px; background:#4CAF50; color:white; border:none; border-radius:5px; cursor:pointer; font-weight:bold; margin-top:15px;">Выдать карту</button>
+            <button onclick="closeCardModal()" style="width:100%; padding:10px; background:#ddd; border:none; border-radius:5px; cursor:pointer; margin-top:5px;">Отмена</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="menu">
+            {% for product in products %}
+            <div class="product" onclick="addToCart({{ product.id }}, '{{ product.name }}', {{ product.price }})">
+                {% if product.image %}<img src="{{ product.image.url }}">{% else %}<div style="height:100px;background:#ddd;">Нет фото</div>{% endif %}
+                <h3>{{ product.name }}</h3>
+                <p>{{ product.price }} ₽</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="cart">
+            <h2>Текущий заказ</h2>
+
+            <div style="background:#f9f5f0; padding:10px; border-radius:5px; margin-bottom:15px;">
+                <div style="font-size:13px; color:#666; margin-bottom:5px;">💳 Карта клиента (номер/тел/email):</div>
+                <div style="display:flex; gap:5px;">
+                    <input id="cardInput" type="text" placeholder="Номер карты, телефон или email" style="flex:1; padding:8px; border:1px solid #ccc; border-radius:4px;">
+                    <button onclick="applyCard()" style="background:#6F4E37; color:white; border:none; padding:8px 12px; border-radius:4px; cursor:pointer;">Применить</button>
+                </div>
+                <div id="customerInfo" style="font-size:13px; margin-top:8px; color:#4CAF50; font-weight:bold; display:none;"></div>
+                <div id="cardError" style="font-size:13px; margin-top:8px; color:red; display:none;"></div>
+
+                <!-- Поле для списания бонусов -->
+                <div id="bonusSpendBlock" style="display:none; margin-top:10px; border-top:1px dashed #ccc; padding-top:10px;">
+                    <div style="font-size:13px; color:#666; margin-bottom:5px;">Списать бонусов (1 бонус = 1 ₽):</div>
+                    <input id="pointsInput" type="number" min="0" value="0" onchange="updateTotal()" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;">
+                </div>
+            </div>
+
+            <div class="cart-items" id="cart-items"></div>
+            <div class="total" id="total">0 ₽</div>
+            <button class="btn-pay" onclick="checkout()">Оплатить</button>
+        </div>
     </div>
 
     <script>
         let cart = [];
-        let total = 0;
+        let appliedCustomer = null;
+
+        function openCardModal() { document.getElementById('cardModal').style.display = 'flex'; }
+        function closeCardModal() {
+            document.getElementById('cardModal').style.display = 'none';
+        }
+
+        function registerCard() {
+            const name = document.getElementById('newCustName').value.trim();
+            const phone = document.getElementById('newCustPhone').value.trim();
+            const email = document.getElementById('newCustEmail').value.trim();
+            const birthDate = document.getElementById('newCustBirthDate').value;
+            const gender = document.getElementById('newCustGender').value;
+
+            if (!phone && !email) return alert('Введите телефон или Email!');
+
+            fetch('/api/register_customer/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+                body: JSON.stringify({name: name, phone: phone, email: email, birth_date: birthDate, gender: gender})
+            })
+            .then(res => res.json())
+            .then(data => { alert(data.message); closeCardModal(); });
+        }
+
+        function applyCard() {
+            const q = document.getElementById('cardInput').value.trim();
+            if (!q) return;
+
+            fetch('/api/lookup_customer/?q=' + encodeURIComponent(q))
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    appliedCustomer = data;
+                    document.getElementById('customerInfo').style.display = 'block';
+                    document.getElementById('customerInfo').innerText = `✅ ${data.full_name} | Доступно бонусов: ${data.bonus_points}`;
+                    document.getElementById('cardError').style.display = 'none';
+                    document.getElementById('bonusSpendBlock').style.display = 'block';
+                    document.getElementById('pointsInput').max = data.bonus_points;
+                    document.getElementById('pointsInput').value = 0;
+                    updateTotal();
+                } else {
+                    document.getElementById('cardError').style.display = 'block';
+                    document.getElementById('cardError').innerText = '❌ ' + data.message;
+                    document.getElementById('customerInfo').style.display = 'none';
+                    document.getElementById('bonusSpendBlock').style.display = 'none';
+                    appliedCustomer = null;
+                    updateTotal();
+                }
+            });
+        }
 
         function addToCart(id, name, price) {
             let item = cart.find(i => i.id === id);
             if (item) { item.qty++; } else { cart.push({id, name, price, qty: 1}); }
-            total += price;
-            renderCart();
+            updateTotal();
         }
 
-        function renderCart() {
+        function removeFromCart(id) {
+            let idx = cart.findIndex(i => i.id === id);
+            if (idx !== -1) {
+                cart[idx].qty--;
+                if (cart[idx].qty === 0) cart.splice(idx, 1);
+                updateTotal();
+            }
+        }
+
+        function updateTotal() {
+            let rawTotal = 0;
             let container = document.getElementById('cart-items');
             container.innerHTML = '';
             cart.forEach(i => {
-                container.innerHTML += `<div class="cart-item"><span>${i.name} x${i.qty}</span> <span>${i.price * i.qty} ₽</span></div>`;
+                rawTotal += i.price * i.qty;
+                container.innerHTML += `
+                    <div class="cart-item">
+                        <div><b>${i.name}</b><br><small>${i.price} ₽/шт</small></div>
+                        <div class="cart-controls">
+                            <button onclick="removeFromCart(${i.id})">-</button>
+                            <span>${i.qty}</span>
+                            <button onclick="addToCart(${i.id}, '${i.name}', ${i.price})">+</button>
+                        </div>
+                        <div><b>${i.price * i.qty} ₽</b></div>
+                    </div>`;
             });
-            document.getElementById('total').innerText = total + ' ₽';
+
+            let finalTotal = rawTotal;
+            let points = 0;
+
+            if (appliedCustomer && rawTotal > 0) {
+                points = parseInt(document.getElementById('pointsInput').value) || 0;
+                if (points > appliedCustomer.bonus_points) points = appliedCustomer.bonus_points;
+
+                // Сначала вычитаем бонусы
+                let afterPoints = rawTotal - points;
+                if (afterPoints < 0) afterPoints = 0;
+
+                // Потом 5% скидку
+                finalTotal = afterPoints * 0.95;
+
+                document.getElementById('total').innerHTML =
+                    `<small style="color:#999;text-decoration:line-through;">${rawTotal.toFixed(2)} ₽</small>
+                     ${finalTotal.toFixed(2)} ₽
+                     <span style="color:#4CAF50;font-size:14px;">(-5% и -${points} бонусов)</span>`;
+            } else {
+                document.getElementById('total').innerText = rawTotal.toFixed(2) + ' ₽';
+            }
         }
 
         function checkout() {
             if (cart.length === 0) return alert('Корзина пуста!');
+
+            const pointsToSpend = parseInt(document.getElementById('pointsInput').value) || 0;
+
+            const payload = {
+                cart: cart,
+                customer_id: appliedCustomer ? appliedCustomer.customer_id : null,
+                points_to_spend: pointsToSpend
+            };
+
             fetch('/api/create_order/', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
-                body: JSON.stringify({cart: cart})
-            }).then(() => { alert('Заказ создан!'); location.reload(); });
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    let msg = `✅ Заказ создан!\nК оплате: ${data.total.toFixed(2)} ₽`;
+                    if (data.points_spent > 0) msg += `\n🔥 Списано бонусов: ${data.points_spent}`;
+                    if (data.discount_applied) msg += `\n🎁 Скидка 5% применена\n⭐ Начислено бонусов: ${data.bonus_earned}`;
+                    alert(msg);
+                    location.reload();
+                } else {
+                    alert('❌ ' + data.message);
+                }
+            });
         }
     </script>
 </body>

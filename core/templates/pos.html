@@ -22,6 +22,11 @@
         .total { font-size: 24px; font-weight: bold; margin: 20px 0; text-align: right; }
         .btn-pay { background: #6F4E37; color: white; border: none; padding: 15px; font-size: 20px; cursor: pointer; border-radius: 8px; width: 100%; }
         .btn-card { background: #4CAF50; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .email-block { background: #e3f2fd; padding: 10px; border-radius: 5px; margin-top: 10px; border: 1px solid #bbdefb; }
+        .email-block label { font-size: 13px; color: #0d47a1; display: block; margin-bottom: 5px; font-weight: bold; }
+        .email-select { width: 100%; padding: 8px; border: 1px solid #90caf9; border-radius: 4px; margin-bottom: 5px; }
+        .btn-send-email { background: #2196F3; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%; }
+        #emailStatus { font-size: 12px; margin-top: 5px; display: none; }
     </style>
 </head>
 <body>
@@ -90,6 +95,19 @@
                     <div style="font-size:13px; color:#666; margin-bottom:5px;">Списать бонусов (1 бонус = 1 ₽):</div>
                     <input id="pointsInput" type="number" min="0" value="0" onchange="updateTotal()" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;">
                 </div>
+
+                <!-- Блок отправки письма -->
+                <div class="email-block">
+                    <label>✉ Отправить бонусную карту на почту</label>
+                    <select id="emailSelect" class="email-select">
+                        <option value="">Выберите email клиента...</option>
+                        {% for email in customers_emails %}
+                            <option value="{{ email }}">{{ email }}</option>
+                        {% endfor %}
+                    </select>
+                    <button onclick="sendBonusEmail()" class="btn-send-email">Отправить письмо</button>
+                    <div id="emailStatus"></div>
+                </div>
             </div>
 
             <div class="cart-items" id="cart-items"></div>
@@ -122,7 +140,11 @@
                 body: JSON.stringify({name: name, phone: phone, email: email, birth_date: birthDate, gender: gender})
             })
             .then(res => res.json())
-            .then(data => { alert(data.message); closeCardModal(); });
+            .then(data => {
+                alert(data.message);
+                closeCardModal();
+                location.reload(); // Обновляем страницу, чтобы обновился список email в селекте
+            });
         }
 
         function applyCard() {
@@ -192,11 +214,9 @@
                 points = parseInt(document.getElementById('pointsInput').value) || 0;
                 if (points > appliedCustomer.bonus_points) points = appliedCustomer.bonus_points;
 
-                // Сначала вычитаем бонусы
                 let afterPoints = rawTotal - points;
                 if (afterPoints < 0) afterPoints = 0;
 
-                // Потом 5% скидку
                 finalTotal = afterPoints * 0.95;
 
                 document.getElementById('total').innerHTML =
@@ -235,6 +255,43 @@
                 } else {
                     alert('❌ ' + data.message);
                 }
+            });
+        }
+
+        function sendBonusEmail() {
+            const email = document.getElementById('emailSelect').value;
+            const statusDiv = document.getElementById('emailStatus');
+
+            if (!email) {
+                alert('Выберите email из списка');
+                return;
+            }
+
+            statusDiv.style.display = 'block';
+            statusDiv.innerText = '⏳ Отправляю...';
+            statusDiv.style.color = '#666';
+
+            fetch('/api/send_bonus_email/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({ email: email })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    statusDiv.innerText = '✅ ' + data.message;
+                    statusDiv.style.color = '#4CAF50';
+                } else {
+                    statusDiv.innerText = '❌ ' + data.message;
+                    statusDiv.style.color = 'red';
+                }
+            })
+            .catch(err => {
+                statusDiv.innerText = '❌ Ошибка сети';
+                statusDiv.style.color = 'red';
             });
         }
     </script>

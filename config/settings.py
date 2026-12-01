@@ -127,18 +127,13 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-# --- НАСТРОЙКИ ПОЧТЫ ДЛЯ DJANGO 6.1+ (MAILERS) ---
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-        "OPTIONS": {
-            "host": "smtp.mail.ru",
-            "port": 465,
-            "username": "aispaya@mail.ru",          # <-- Твой логин
-            "password": "fTl21RvA0SBqZx1iEI0r",      # <-- Пароль из Mail.ru
-            "use_ssl": True,
-            "use_tls": False,
-        },
-    },
-}
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = "smtp.mail.ru"
+EMAIL_PORT = 465
+EMAIL_USE_SSL = True
+EMAIL_USE_TLS = False
+EMAIL_HOST_USER = "aispaya@mail.ru"
+EMAIL_HOST_PASSWORD = "fTl21RvA0SBqZx1iEI0r"   # спецпароль Mail.ru
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+SERVER_EMAIL = EMAIL_HOST_USER
 LOGIN_URL = 'login'

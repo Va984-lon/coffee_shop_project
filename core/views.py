@@ -1,7 +1,6 @@
 from django.shortcuts import render, redirect
 from django.db import transaction
 from django.contrib.auth.decorators import login_required
-# ДОБАВИЛИ Customer В ИМПОРТЫ
 from .models import Product, Order, OrderItem, Payment, Employee, Recipe, Customer
 import json
 import uuid
@@ -16,6 +15,9 @@ from django.conf import settings
 def pos_view(request):
     products = Product.objects.filter(is_available=True)
 
+    # Получаем список email для отправки бонусов
+    customers_emails = Customer.objects.exclude(email__isnull=True).exclude(email='').values_list('email', flat=True)
+
     role_name = "Неизвестно"
     try:
         employee = request.user.employee
@@ -25,7 +27,8 @@ def pos_view(request):
 
     return render(request, 'pos.html', {
         'products': products,
-        'role_name': role_name
+        'role_name': role_name,
+        'customers_emails': list(customers_emails)
     })
 
 
@@ -35,7 +38,7 @@ def create_order(request):
         data = json.loads(request.body)
         cart = data.get('cart', [])
         customer_id = data.get('customer_id')
-        points_to_spend = int(data.get('points_to_spend', 0))  # <-- Получаем бонусы к списанию
+        points_to_spend = int(data.get('points_to_spend', 0))
 
         if not cart:
             return JsonResponse({'status': 'error', 'message': 'Корзина пуста'}, status=400)
@@ -67,18 +70,15 @@ def create_order(request):
 
                 bonus_earned = 0
                 if customer:
-                    # 1. Списание бонусов
                     if points_to_spend > 0 and customer.bonus_points >= points_to_spend:
                         max_discount = int(total_price)
                         actual_spend = min(points_to_spend, max_discount)
                         total_price -= actual_spend
                         customer.bonus_points -= actual_spend
 
-                    # 2. Скидка 5%
                     discount = total_price * Decimal('0.05')
                     total_price -= discount
 
-                    # 3. Начисление бонусов (5% от остатка)
                     bonus_earned = int(total_price * Decimal('0.05'))
                     customer.bonus_points += bonus_earned
                     customer.save()
@@ -97,6 +97,7 @@ def create_order(request):
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
 
+
 @login_required
 def register_customer(request):
     if request.method == 'POST':
@@ -111,7 +112,6 @@ def register_customer(request):
             if not phone and not email:
                 return JsonResponse({'status': 'error', 'message': 'Введите телефон или Email родителя!'}, status=400)
 
-            # Проверка на существование
             existing = None
             if phone:
                 existing = Customer.objects.filter(phone=phone).first()
@@ -170,7 +170,6 @@ def lookup_customer(request):
     if not customer:
         return JsonResponse({'status': 'not_found', 'message': 'Клиент не найден'}, status=404)
 
-    # Проверка дня рождения (300 бонусов)
     today = date.today()
     if customer.birth_date and customer.birth_date.day == today.day and customer.birth_date.month == today.month:
         if not customer.bonus_expiry_date or customer.bonus_expiry_date <= today:
@@ -193,3 +192,35 @@ def lookup_customer(request):
         'card_number': customer.card_number,
         'bonus_points': customer.bonus_points,
     })
+
+
+@login_required
+def send_bonus_email(request):
+    if request.method == 'POST':
+        try:
+            data = json.loads(request.body)
+            email = data.get('email', '').strip()
+
+            if not email:
+                return JsonResponse({'status': 'error', 'message': 'Email не указан'})
+
+            customer = Customer.objects.filter(email=email).first()
+            if not customer:
+                return JsonResponse({'status': 'error', 'message': 'Клиент с таким email не найден'})
+
+            subject = '📄 Информация о вашей бонусной карте'
+            message = f'Здравствуйте, {customer.full_name}!\n\nНомер вашей карты: {customer.card_number}\nТекущий баланс бонусов: {customer.bonus_points}\n\nСпасибо, что выбираете нас!'
+
+            send_mail(
+                subject=subject,
+                message=message,
+                from_email=None,
+                recipient_list=[email],
+                fail_silently=False
+            )
+
+            return JsonResponse({'status': 'success',
+                                 'message': f'Письмо отправлено на {email}. Карта: {customer.card_number}, Бонусы: {customer.bonus_points}'})
+        except Exception as e:
+            return JsonResponse({'status': 'error', 'message': str(e)})
+    return JsonResponse({'status': 'error', 'message': 'Invalid method'}, status=400)
